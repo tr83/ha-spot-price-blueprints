@@ -1,0 +1,17 @@
+[project]
+name = "ha-spot-price-blueprints"
+version = "1.0.0"
+description = "Price-aware Home Assistant blueprints driven by Nord Pool spot prices"
+requires-python = ">=3.14.2"
+dependencies = []
+
+[dependency-groups]
+dev = [
+    "pytest-homeassistant-custom-component==0.13.375",
+    "pyyaml",
+]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests"]

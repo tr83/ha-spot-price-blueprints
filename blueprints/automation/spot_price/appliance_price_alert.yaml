@@ -1,0 +1,368 @@
+blueprint:
+  name: Spot price – appliance price alert
+  description: >
+    Tells you the cheapest time to start an appliance you run by hand
+    (dishwasher, laundry, sauna…), using Nord Pool spot prices. Plans over a
+    rolling window: today's remaining prices plus tomorrow's once published
+    (around 14:00 Finnish time), so cheap night hours are included in the
+    evening.
+
+    Version 1.0.0 · [Changelog](https://github.com/tr83/ha-spot-price-blueprints/blob/main/CHANGELOG.md)
+  domain: automation
+  source_url: https://github.com/tr83/ha-spot-price-blueprints/blob/main/blueprints/automation/spot_price/appliance_price_alert.yaml
+  homeassistant:
+    min_version: 2025.8.0
+  input:
+    price_settings:
+      name: Electricity price
+      icon: mdi:cash
+      input:
+        nordpool_entry:
+          name: Nord Pool integration
+          description: The Nord Pool integration entry to read prices from.
+          selector:
+            config_entry:
+              integration: nordpool
+        area:
+          name: Price area
+          description: Only needed if your Nord Pool integration covers several areas.
+          default: ""
+          selector:
+            select:
+              mode: dropdown
+              options:
+                - {label: "Use the Nord Pool integration's area", value: ""}
+                - {label: "EE – Estonia", value: "EE"}
+                - {label: "LT – Lithuania", value: "LT"}
+                - {label: "LV – Latvia", value: "LV"}
+                - {label: "AT – Austria", value: "AT"}
+                - {label: "BE – Belgium", value: "BE"}
+                - {label: "FR – France", value: "FR"}
+                - {label: "GER – Germany", value: "GER"}
+                - {label: "NL – Netherlands", value: "NL"}
+                - {label: "PL – Poland", value: "PL"}
+                - {label: "DK1 – Denmark 1", value: "DK1"}
+                - {label: "DK2 – Denmark 2", value: "DK2"}
+                - {label: "FI – Finland", value: "FI"}
+                - {label: "NO1 – Norway 1", value: "NO1"}
+                - {label: "NO2 – Norway 2", value: "NO2"}
+                - {label: "NO3 – Norway 3", value: "NO3"}
+                - {label: "NO4 – Norway 4", value: "NO4"}
+                - {label: "NO5 – Norway 5", value: "NO5"}
+                - {label: "SE1 – Sweden 1", value: "SE1"}
+                - {label: "SE2 – Sweden 2", value: "SE2"}
+                - {label: "SE3 – Sweden 3", value: "SE3"}
+                - {label: "SE4 – Sweden 4", value: "SE4"}
+                - {label: "BG – Bulgaria", value: "BG"}
+                - {label: "TEL – Romania", value: "TEL"}
+                - {label: "SYS – System price", value: "SYS"}
+        vat_percent:
+          name: VAT %
+          default: 25.5
+          selector:
+            number:
+              min: 0
+              max: 50
+              step: 0.1
+              unit_of_measurement: "%"
+              mode: box
+        margin:
+          name: Supplier margin
+          description: Added to every price, in 1/100 currency per kWh (snt, öre, øre).
+          default: 0
+          selector:
+            number:
+              min: -5
+              max: 50
+              step: 0.01
+              mode: box
+        resolution:
+          name: Price resolution
+          default: "15"
+          selector:
+            select:
+              options:
+                - label: 15 minutes
+                  value: "15"
+                - label: 30 minutes
+                  value: "30"
+                - label: 60 minutes
+                  value: "60"
+        price_unit:
+          name: Price unit label
+          default: snt/kWh
+          selector:
+            text:
+    appliance:
+      name: Appliance
+      icon: mdi:dishwasher
+      input:
+        appliance_name:
+          name: Appliance name
+          selector:
+            text:
+        cycle_minutes:
+          name: Cycle length
+          default: 120
+          selector:
+            number:
+              min: 15
+              max: 720
+              step: 15
+              unit_of_measurement: min
+              mode: box
+        alert_time:
+          name: Send the alert at
+          default: "20:00:00"
+          selector:
+            time:
+        alert_on_tomorrow_prices:
+          name: Also alert when tomorrow's prices arrive
+          description: Sends an extra alert at 14:30, after Nord Pool publishes tomorrow's prices.
+          default: false
+          selector:
+            boolean:
+        start_window_from:
+          name: Earliest start time
+          description: Starts are only suggested between the earliest and latest start time (may wrap past midnight, e.g. 22:00–06:00).
+          default: "00:00:00"
+          selector:
+            time:
+        start_window_to:
+          name: Latest start time
+          default: "23:59:00"
+          selector:
+            time:
+        finish_by_enabled:
+          name: Must finish by a set time
+          default: false
+          selector:
+            boolean:
+        finish_by:
+          name: Finish by
+          description: Used only when "Must finish by a set time" is on.
+          default: "07:00:00"
+          selector:
+            time:
+        search_ahead_hours:
+          name: Search ahead
+          default: 24
+          selector:
+            number:
+              min: 2
+              max: 36
+              step: 1
+              unit_of_measurement: h
+              mode: box
+        min_saving_percent:
+          name: Only alert if the saving vs starting now is at least
+          default: 0
+          selector:
+            number:
+              min: 0
+              max: 90
+              step: 1
+              unit_of_measurement: "%"
+              mode: box
+    notifications:
+      name: Notifications
+      icon: mdi:bell
+      input:
+        notify_service:
+          name: Notify action (optional)
+          description: >
+            e.g. notify.mobile_app_my_phone. The alert always appears in Home
+            Assistant's notifications too.
+          default: ""
+          selector:
+            text:
+
+mode: single
+max_exceeded: silent
+
+variables:
+  nordpool_entry: !input nordpool_entry
+  price_area: !input area
+  price_resolution: !input resolution
+  vat: !input vat_percent
+  margin: !input margin
+  unit: !input price_unit
+  appliance: !input appliance_name
+  cycle: !input cycle_minutes
+  notify_service: !input notify_service
+  window_from: !input start_window_from
+  window_to: !input start_window_to
+  finish_by_enabled: !input finish_by_enabled
+  finish_by: !input finish_by
+  search_ahead: !input search_ahead_hours
+  min_saving: !input min_saving_percent
+  alert_on_tomorrow: !input alert_on_tomorrow_prices
+  fetch_prices: true
+  p_today: {}
+  p_yesterday: {}
+  p_tomorrow: {}
+
+triggers:
+  - trigger: time
+    at: !input alert_time
+    id: scheduled
+  - trigger: time
+    at: "14:30:00"
+    id: tomorrow_prices
+
+conditions:
+  - condition: template
+    value_template: "{{ trigger.id != 'tomorrow_prices' or alert_on_tomorrow }}"
+
+actions:
+  # BEGIN shared-price-horizon
+  # Prices are fetched only when this run needs them (`fetch_prices`).
+  # `areas` is omitted when empty and sent as a string otherwise: Nord Pool
+  # before HA 2026.6 rejects lists and empty values here.
+  # Nord Pool delivery days are CET days: in EET areas (FI, EE, LV, LT…) local
+  # 00:00-01:00 belongs to yesterday's delivery day, so yesterday is fetched
+  # too shortly after midnight.
+  - if:
+      - condition: template
+        value_template: "{{ fetch_prices }}"
+    then:
+      - action: nordpool.get_price_indices_for_date
+        continue_on_error: true
+        data: >-
+          {% set d = {'config_entry': nordpool_entry, 'date': now().date() | string,
+                      'resolution': price_resolution | int} %}
+          {{ dict(d, areas=price_area) if price_area | length > 0 else d }}
+        response_variable: p_today
+      - if:
+          - condition: template
+            value_template: "{{ now().hour < 2 }}"
+        then:
+          - action: nordpool.get_price_indices_for_date
+            continue_on_error: true
+            data: >-
+              {% set d = {'config_entry': nordpool_entry,
+                          'date': (now().date() - timedelta(days=1)) | string,
+                          'resolution': price_resolution | int} %}
+              {{ dict(d, areas=price_area) if price_area | length > 0 else d }}
+            response_variable: p_yesterday
+      - if:
+          - condition: template
+            value_template: "{{ now().hour * 60 + now().minute >= 13 * 60 + 30 }}"
+        then:
+          - action: nordpool.get_price_indices_for_date
+            continue_on_error: true
+            data: >-
+              {% set d = {'config_entry': nordpool_entry,
+                          'date': (now().date() + timedelta(days=1)) | string,
+                          'resolution': price_resolution | int} %}
+              {{ dict(d, areas=price_area) if price_area | length > 0 else d }}
+            response_variable: p_tomorrow
+  - variables:
+      res_min: "{{ price_resolution | int }}"
+      _rows_today: >-
+        {% set r = p_today if p_today is mapping else {} %}
+        {{ (r[price_area] if price_area in r else (r.values() | list | first)) if r | count > 0 else [] }}
+      _rows_yesterday: >-
+        {% set r = p_yesterday if p_yesterday is mapping else {} %}
+        {{ (r[price_area] if price_area in r else (r.values() | list | first)) if r | count > 0 else [] }}
+      _rows_tomorrow: >-
+        {% set r = p_tomorrow if p_tomorrow is mapping else {} %}
+        {{ (r[price_area] if price_area in r else (r.values() | list | first)) if r | count > 0 else [] }}
+      has_prices: "{{ (_rows_today or []) | count > 0 }}"
+      has_tomorrow: "{{ (_rows_tomorrow or []) | count > 0 }}"
+      horizon: >-
+        {% set now_ts = as_timestamp(now()) %}
+        {% set ns = namespace(items=[]) %}
+        {% for row in (_rows_yesterday or []) + (_rows_today or []) + (_rows_tomorrow or []) %}
+          {% set e = as_timestamp(row.end) %}
+          {% if e > now_ts %}
+            {% set p = (row.price | float) / 10 * (1 + (vat | float) / 100) + (margin | float) %}
+            {% set ns.items = ns.items + [{'s': as_timestamp(row.start), 'e': e, 'p': p | round(4)}] %}
+          {% endif %}
+        {% endfor %}
+        {{ ns.items | sort(attribute='s') | list }}
+      horizon_hours: >-
+        {{ ((horizon | last).e - as_timestamp(now())) / 3600 if horizon | count > 0 else 0 }}
+      now_slot: "{{ horizon | first if horizon | count > 0 else none }}"
+  # END shared-price-horizon
+  - if:
+      - condition: template
+        value_template: "{{ not has_prices }}"
+    then:
+      - action: system_log.write
+        data:
+          level: warning
+          logger: "{{ 'blueprint.spot_price.' ~ this.entity_id }}"
+          message: "No Nord Pool prices for today; skipping the appliance alert."
+      - stop: No Nord Pool prices for today
+  - condition: template
+    value_template: "{{ horizon | count > 0 }}"
+  - variables:
+      best: >-
+        {% set k = ((cycle | float) / res_min) | round(0, 'ceil') | int %}
+        {% set now_ts = as_timestamp(now()) %}
+        {% set latest_start = now_ts + (search_ahead | float) * 3600 %}
+        {% set wf = window_from[:5] %}
+        {% set wt = window_to[:5] %}
+        {% if finish_by_enabled %}
+          {% set fb = as_timestamp(today_at(finish_by)) %}
+          {% set deadline = fb if fb > now_ts else fb + 86400 %}
+        {% else %}
+          {% set deadline = none %}
+        {% endif %}
+        {% set ns = namespace(best=none, now_avg=none) %}
+        {% for i in range(0, horizon | count - k + 1) %}
+          {% set w = horizon[i:i + k] %}
+          {% if (w | last).e - (w | first).s == k * res_min * 60 %}
+            {% set avg = (w | map(attribute='p') | sum) / k %}
+            {% if i == 0 %}{% set ns.now_avg = avg %}{% endif %}
+            {% set start = (w | first).s %}
+            {% set t = start | timestamp_custom('%H:%M') %}
+            {% set in_window = (wf <= t <= wt) if wf <= wt else (t >= wf or t <= wt) %}
+            {% set ok = in_window and start < latest_start
+                and (deadline is none or (w | last).e <= deadline) %}
+            {% if ok and (ns.best is none or avg < ns.best.avg) %}
+              {% set ns.best = {'s': start, 'avg': avg} %}
+            {% endif %}
+          {% endif %}
+        {% endfor %}
+        {{ {'s': ns.best.s, 'avg': ns.best.avg, 'now_avg': ns.now_avg} if ns.best is not none else none }}
+  - condition: template
+    value_template: >-
+      {% if best is none %}{{ false }}
+      {% elif (min_saving | float) <= 0 %}{{ true }}
+      {% elif best.now_avg is none %}{{ true }}
+      {% elif best.now_avg > 0 %}{{ (best.now_avg - best.avg) / best.now_avg * 100 >= (min_saving | float) }}
+      {% else %}{{ best.avg < best.now_avg }}
+      {% endif %}
+  - variables:
+      message: >-
+        {% set day = best.s | timestamp_custom('%Y-%m-%d') %}
+        {% set hhmm = best.s | timestamp_custom('%H:%M') %}
+        {% set today = now().date() | string %}
+        {% set tomorrow = (now().date() + timedelta(days=1)) | string %}
+        {% if day == today %}{% set when = 'today' %}
+        {% elif day == tomorrow and (best.s | timestamp_custom('%H') | int) < 6 %}{% set when = 'tonight' %}
+        {% else %}{% set when = 'tomorrow' %}{% endif %}
+        {% set now_avg = best.now_avg %}
+        {% if now_avg is not none and best.avg < now_avg and now_avg > 0 %}
+          {% set saving = '−%.0f %% vs now' | format((now_avg - best.avg) / now_avg * 100) %}
+        {% elif now_avg is not none and best.avg < now_avg %}
+          {% set saving = '−%.2f %s vs now' | format(now_avg - best.avg, unit) %}
+        {% else %}
+          {% set saving = 'no saving vs now' %}
+        {% endif %}
+        {{ appliance }}: cheapest start {{ when }} {{ hhmm }} (avg {{ '%.2f' | format(best.avg) }} {{ unit }}, {{ saving }}).{{ '' if has_tomorrow else " Using today's prices only." }}
+  - action: persistent_notification.create
+    data:
+      notification_id: "{{ 'spot_price_' ~ this.entity_id }}"
+      title: "{{ 'Spot price: ' ~ appliance }}"
+      message: "{{ message }}"
+  - if:
+      - condition: template
+        value_template: "{{ notify_service | length > 0 }}"
+    then:
+      - action: "{{ notify_service }}"
+        data:
+          title: "{{ 'Spot price: ' ~ appliance }}"
+          message: "{{ message }}"

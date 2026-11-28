@@ -1,0 +1,644 @@
+blueprint:
+  name: Spot price – price-aware cooling
+  description: >
+    Runs a heat pump / air conditioner in cooling mode using Nord Pool spot
+    prices. Cools when the room is too warm, pre-cools in the cheapest hours
+    before a hot day, and holds back in expensive hours — but always cools
+    above your "always cool above" limit. Starts in test mode: it only reports
+    what it would do until you turn test mode off.
+
+    Version 1.0.0 · [Changelog](https://github.com/tr83/ha-spot-price-blueprints/blob/main/CHANGELOG.md)
+  domain: automation
+  source_url: https://github.com/tr83/ha-spot-price-blueprints/blob/main/blueprints/automation/spot_price/price_aware_cooling.yaml
+  homeassistant:
+    min_version: 2025.8.0
+  input:
+    devices:
+      name: Devices
+      icon: mdi:air-conditioner
+      input:
+        climate_entity:
+          name: Heat pump / air conditioner
+          selector:
+            entity:
+              filter:
+                - domain: climate
+        room_sensors:
+          name: Room temperature sensors (optional)
+          description: Leave empty to use the heat pump's own temperature reading.
+          default: []
+          selector:
+            entity:
+              multiple: true
+              filter:
+                - domain: sensor
+                  device_class: temperature
+        sensor_aggregation:
+          name: Combine several sensors by
+          default: max
+          selector:
+            select:
+              options:
+                - label: Warmest room (max)
+                  value: max
+                - label: Average
+                  value: average
+        weather_entity:
+          name: Weather forecast (optional)
+          description: Needed for pre-cooling before hot days. Must provide a daily forecast.
+          default: ""
+          selector:
+            entity:
+              filter:
+                - domain: weather
+        cooling_hvac_mode:
+          name: HVAC mode used for cooling
+          default: cool
+          selector:
+            select:
+              options:
+                - cool
+                - dry
+    temperatures:
+      name: Temperatures
+      icon: mdi:thermometer
+      input:
+        comfort_max:
+          name: Start cooling above
+          default: 24.5
+          selector: &temp
+            number:
+              min: 16
+              max: 35
+              step: 0.5
+              unit_of_measurement: °C
+              mode: slider
+        cooling_target:
+          name: Cooling target
+          default: 23
+          selector: *temp
+        always_cool_above:
+          name: Always cool above (ignores price)
+          default: 26
+          selector: *temp
+        precool_target:
+          name: Pre-cool target
+          default: 22
+          selector: *temp
+        hot_day_high:
+          name: Hot day = forecast high at least
+          default: 25
+          selector:
+            number:
+              min: 15
+              max: 40
+              step: 0.5
+              unit_of_measurement: °C
+              mode: slider
+    price_settings:
+      name: Electricity price
+      icon: mdi:cash
+      input:
+        nordpool_entry:
+          name: Nord Pool integration
+          selector:
+            config_entry:
+              integration: nordpool
+        area:
+          name: Price area
+          description: Only needed if your Nord Pool integration covers several areas.
+          default: ""
+          selector:
+            select:
+              mode: dropdown
+              options:
+                - {label: "Use the Nord Pool integration's area", value: ""}
+                - {label: "EE – Estonia", value: "EE"}
+                - {label: "LT – Lithuania", value: "LT"}
+                - {label: "LV – Latvia", value: "LV"}
+                - {label: "AT – Austria", value: "AT"}
+                - {label: "BE – Belgium", value: "BE"}
+                - {label: "FR – France", value: "FR"}
+                - {label: "GER – Germany", value: "GER"}
+                - {label: "NL – Netherlands", value: "NL"}
+                - {label: "PL – Poland", value: "PL"}
+                - {label: "DK1 – Denmark 1", value: "DK1"}
+                - {label: "DK2 – Denmark 2", value: "DK2"}
+                - {label: "FI – Finland", value: "FI"}
+                - {label: "NO1 – Norway 1", value: "NO1"}
+                - {label: "NO2 – Norway 2", value: "NO2"}
+                - {label: "NO3 – Norway 3", value: "NO3"}
+                - {label: "NO4 – Norway 4", value: "NO4"}
+                - {label: "NO5 – Norway 5", value: "NO5"}
+                - {label: "SE1 – Sweden 1", value: "SE1"}
+                - {label: "SE2 – Sweden 2", value: "SE2"}
+                - {label: "SE3 – Sweden 3", value: "SE3"}
+                - {label: "SE4 – Sweden 4", value: "SE4"}
+                - {label: "BG – Bulgaria", value: "BG"}
+                - {label: "TEL – Romania", value: "TEL"}
+                - {label: "SYS – System price", value: "SYS"}
+        vat_percent:
+          name: VAT %
+          default: 25.5
+          selector:
+            number: {min: 0, max: 50, step: 0.1, unit_of_measurement: "%", mode: box}
+        margin:
+          name: Supplier margin
+          description: Added to every price, in 1/100 currency per kWh (snt, öre, øre).
+          default: 0
+          selector:
+            number: {min: -5, max: 50, step: 0.01, mode: box}
+        resolution:
+          name: Price resolution
+          default: "15"
+          selector:
+            select:
+              options:
+                - {label: 15 minutes, value: "15"}
+                - {label: 30 minutes, value: "30"}
+                - {label: 60 minutes, value: "60"}
+        price_unit:
+          name: Price unit label
+          default: snt/kWh
+          selector:
+            text:
+        cheap_hours:
+          name: Cheapest hours to use
+          description: A slot is cheap when it is among this many cheapest hours of the known prices ahead.
+          default: 4
+          selector:
+            number: {min: 0.25, max: 12, step: 0.25, unit_of_measurement: h, mode: box}
+        always_cheap_enabled:
+          name: Also treat low prices as cheap
+          default: false
+          selector:
+            boolean:
+        always_cheap_below:
+          name: Always cheap below
+          default: 0
+          selector:
+            number: {min: -10, max: 100, step: 0.1, mode: box}
+        expensive_above:
+          name: Expensive above
+          default: 15
+          selector:
+            number: {min: -10, max: 200, step: 0.1, mode: box}
+        price_band:
+          name: Expensive hysteresis
+          description: >-
+            Once the target has been changed for an expensive hour, keep it until
+            the price drops this much below "Expensive above". Prevents zigzag
+            with 15-minute prices.
+          default: 1
+          selector:
+            number: {min: 0, max: 10, step: 0.1, mode: box}
+        expensive_action:
+          name: In expensive hours
+          default: raise
+          selector:
+            select:
+              options:
+                - {label: Raise the target temperature, value: raise}
+                - {label: Turn off, value: "off"}
+        raise_by:
+          name: Raise target by
+          default: 2
+          selector:
+            number: {min: 0.5, max: 6, step: 0.5, unit_of_measurement: °C, mode: slider}
+    behaviour:
+      name: Behaviour
+      icon: mdi:tune
+      input:
+        min_on_minutes:
+          name: Minimum run time
+          default: 20
+          selector:
+            number: {min: 0, max: 120, step: 5, unit_of_measurement: min, mode: slider}
+        min_off_minutes:
+          name: Minimum off time
+          default: 20
+          selector:
+            number: {min: 0, max: 120, step: 5, unit_of_measurement: min, mode: slider}
+        quiet_enabled:
+          name: Quiet hours (no pre-cooling)
+          default: false
+          selector:
+            boolean:
+        quiet_start:
+          name: Quiet hours start
+          default: "22:00:00"
+          selector:
+            time:
+        quiet_end:
+          name: Quiet hours end
+          default: "07:00:00"
+          selector:
+            time:
+        active_months:
+          name: Active months
+          default: ["5", "6", "7", "8", "9"]
+          selector:
+            select:
+              multiple: true
+              options:
+                - {label: January, value: "1"}
+                - {label: February, value: "2"}
+                - {label: March, value: "3"}
+                - {label: April, value: "4"}
+                - {label: May, value: "5"}
+                - {label: June, value: "6"}
+                - {label: July, value: "7"}
+                - {label: August, value: "8"}
+                - {label: September, value: "9"}
+                - {label: October, value: "10"}
+                - {label: November, value: "11"}
+                - {label: December, value: "12"}
+        test_mode:
+          name: Test mode
+          description: Only report what would be done (in Home Assistant's notifications); never controls the device.
+          default: true
+          selector:
+            boolean:
+        notify_on:
+          name: Notify on
+          default: overrides
+          selector:
+            select:
+              options:
+                - {label: Nothing, value: nothing}
+                - {label: Comfort overrides and errors, value: overrides}
+                - {label: Every change, value: every_change}
+        notify_service:
+          name: Notify action (optional)
+          description: e.g. notify.mobile_app_my_phone
+          default: ""
+          selector:
+            text:
+
+mode: single
+max_exceeded: silent
+
+trigger_variables:
+  t_sensors: !input room_sensors
+  t_comfort_max: !input comfort_max
+  t_always_cool: !input always_cool_above
+
+triggers:
+  - trigger: time_pattern
+    minutes: "/15"
+    seconds: 30
+  - trigger: homeassistant
+    event: start
+  - trigger: template
+    value_template: >-
+      {% set vals = t_sensors | map('states') | map('float', none) | reject('none') | list %}
+      {{ vals | count > 0 and (vals | max) >= t_comfort_max }}
+  - trigger: template
+    value_template: >-
+      {% set vals = t_sensors | map('states') | map('float', none) | reject('none') | list %}
+      {{ vals | count > 0 and (vals | max) >= t_always_cool }}
+
+variables:
+  nordpool_entry: !input nordpool_entry
+  climate_entity: !input climate_entity
+  room_sensors: !input room_sensors
+  aggregation: !input sensor_aggregation
+  weather_entity: !input weather_entity
+  cool_mode: !input cooling_hvac_mode
+  comfort_max: !input comfort_max
+  cooling_target: !input cooling_target
+  always_cool_above: !input always_cool_above
+  precool_target: !input precool_target
+  hot_day_high: !input hot_day_high
+  price_area: !input area
+  price_resolution: !input resolution
+  vat: !input vat_percent
+  margin: !input margin
+  unit: !input price_unit
+  cheap_hours: !input cheap_hours
+  always_cheap_enabled: !input always_cheap_enabled
+  always_cheap_below: !input always_cheap_below
+  expensive_above: !input expensive_above
+  expensive_action: !input expensive_action
+  price_band: !input price_band
+  raise_by: !input raise_by
+  min_on: !input min_on_minutes
+  min_off: !input min_off_minutes
+  quiet_enabled: !input quiet_enabled
+  quiet_start: !input quiet_start
+  quiet_end: !input quiet_end
+  active_months: !input active_months
+  test_mode: !input test_mode
+  notify_on: !input notify_on
+  notify_service: !input notify_service
+  # Prices are only needed in season with the device off or in our own mode.
+  fetch_prices: >-
+    {{ (now().month | string) in active_months
+       and states(climate_entity) in [cool_mode, 'off'] }}
+  p_today: {}
+  p_yesterday: {}
+  p_tomorrow: {}
+  forecast_resp: {}
+
+actions:
+  # BEGIN shared-price-horizon
+  # Prices are fetched only when this run needs them (`fetch_prices`).
+  # `areas` is omitted when empty and sent as a string otherwise: Nord Pool
+  # before HA 2026.6 rejects lists and empty values here.
+  # Nord Pool delivery days are CET days: in EET areas (FI, EE, LV, LT…) local
+  # 00:00-01:00 belongs to yesterday's delivery day, so yesterday is fetched
+  # too shortly after midnight.
+  - if:
+      - condition: template
+        value_template: "{{ fetch_prices }}"
+    then:
+      - action: nordpool.get_price_indices_for_date
+        continue_on_error: true
+        data: >-
+          {% set d = {'config_entry': nordpool_entry, 'date': now().date() | string,
+                      'resolution': price_resolution | int} %}
+          {{ dict(d, areas=price_area) if price_area | length > 0 else d }}
+        response_variable: p_today
+      - if:
+          - condition: template
+            value_template: "{{ now().hour < 2 }}"
+        then:
+          - action: nordpool.get_price_indices_for_date
+            continue_on_error: true
+            data: >-
+              {% set d = {'config_entry': nordpool_entry,
+                          'date': (now().date() - timedelta(days=1)) | string,
+                          'resolution': price_resolution | int} %}
+              {{ dict(d, areas=price_area) if price_area | length > 0 else d }}
+            response_variable: p_yesterday
+      - if:
+          - condition: template
+            value_template: "{{ now().hour * 60 + now().minute >= 13 * 60 + 30 }}"
+        then:
+          - action: nordpool.get_price_indices_for_date
+            continue_on_error: true
+            data: >-
+              {% set d = {'config_entry': nordpool_entry,
+                          'date': (now().date() + timedelta(days=1)) | string,
+                          'resolution': price_resolution | int} %}
+              {{ dict(d, areas=price_area) if price_area | length > 0 else d }}
+            response_variable: p_tomorrow
+  - variables:
+      res_min: "{{ price_resolution | int }}"
+      _rows_today: >-
+        {% set r = p_today if p_today is mapping else {} %}
+        {{ (r[price_area] if price_area in r else (r.values() | list | first)) if r | count > 0 else [] }}
+      _rows_yesterday: >-
+        {% set r = p_yesterday if p_yesterday is mapping else {} %}
+        {{ (r[price_area] if price_area in r else (r.values() | list | first)) if r | count > 0 else [] }}
+      _rows_tomorrow: >-
+        {% set r = p_tomorrow if p_tomorrow is mapping else {} %}
+        {{ (r[price_area] if price_area in r else (r.values() | list | first)) if r | count > 0 else [] }}
+      has_prices: "{{ (_rows_today or []) | count > 0 }}"
+      has_tomorrow: "{{ (_rows_tomorrow or []) | count > 0 }}"
+      horizon: >-
+        {% set now_ts = as_timestamp(now()) %}
+        {% set ns = namespace(items=[]) %}
+        {% for row in (_rows_yesterday or []) + (_rows_today or []) + (_rows_tomorrow or []) %}
+          {% set e = as_timestamp(row.end) %}
+          {% if e > now_ts %}
+            {% set p = (row.price | float) / 10 * (1 + (vat | float) / 100) + (margin | float) %}
+            {% set ns.items = ns.items + [{'s': as_timestamp(row.start), 'e': e, 'p': p | round(4)}] %}
+          {% endif %}
+        {% endfor %}
+        {{ ns.items | sort(attribute='s') | list }}
+      horizon_hours: >-
+        {{ ((horizon | last).e - as_timestamp(now())) / 3600 if horizon | count > 0 else 0 }}
+      now_slot: "{{ horizon | first if horizon | count > 0 else none }}"
+  # END shared-price-horizon
+  - if:
+      - condition: template
+        value_template: "{{ weather_entity | length > 0 }}"
+    then:
+      - action: weather.get_forecasts
+        continue_on_error: true
+        target:
+          entity_id: "{{ weather_entity }}"
+        data:
+          type: daily
+        response_variable: forecast_resp
+  - variables:
+      cs: "{{ states(climate_entity) }}"
+      # Device limits: targets are rounded to the device's step and clamped to
+      # its range, so a device that stores a rounded value is not re-commanded.
+      t_step: >-
+        {{ [state_attr(climate_entity, 'target_temp_step') | float(0.5), 0.1] | max }}
+      t_min: "{{ state_attr(climate_entity, 'min_temp') | float(-1000) }}"
+      t_max: "{{ state_attr(climate_entity, 'max_temp') | float(1000) }}"
+      mode_ok: >-
+        {{ cool_mode in (state_attr(climate_entity, 'hvac_modes') or [cool_mode]) }}
+      cur_target: "{{ state_attr(climate_entity, 'temperature') | float(none) }}"
+      cooling_now: "{{ states(climate_entity) == cool_mode }}"
+      room_temp: >-
+        {% set vals = room_sensors | map('states') | map('float', none) | reject('none') | list %}
+        {% if vals | count > 0 %}
+          {{ (vals | max) if aggregation == 'max' else ((vals | sum) / (vals | count)) | round(2) }}
+        {% else %}
+          {{ state_attr(climate_entity, 'current_temperature') | float(none) }}
+        {% endif %}
+      now_price: >-
+        {{ now_slot.p if has_prices and now_slot is not none
+           and now_slot.s <= as_timestamp(now()) else none }}
+      cheap_threshold: >-
+        {% if now_price is none or horizon_hours < 2 * (cheap_hours | float) %}{{ none }}
+        {% else %}
+          {% set k = ((cheap_hours | float) * 60 / res_min) | round(0, 'ceil') | int %}
+          {% set sorted = horizon | map(attribute='p') | sort %}
+          {{ sorted[([k, sorted | count] | min) - 1] }}
+        {% endif %}
+      is_cheap: >-
+        {{ now_price is not none and (
+             (cheap_threshold is not none and now_price <= cheap_threshold)
+             or (always_cheap_enabled and now_price < (always_cheap_below | float))) }}
+      is_expensive: "{{ now_price is not none and now_price > (expensive_above | float) }}"
+      next_cheap: >-
+        {% set ns = namespace(t='–') %}
+        {% if now_price is not none %}
+          {% for slot in horizon %}
+            {% if ns.t == '–' and ((cheap_threshold is not none and slot.p <= cheap_threshold)
+                 or (always_cheap_enabled and slot.p < (always_cheap_below | float))) %}
+              {% set ns.t = slot.s | timestamp_custom('%H:%M') %}
+            {% endif %}
+          {% endfor %}
+        {% endif %}
+        {{ ns.t }}
+      hot_day: >-
+        {% set fc = forecast_resp[weather_entity].forecast
+             if forecast_resp is mapping and weather_entity in forecast_resp else [] %}
+        {% set target_day = now().date() if now().hour < 12 else now().date() + timedelta(days=1) %}
+        {% set ns = namespace(hot=false) %}
+        {% for f in fc %}
+          {% set d = as_datetime(f.datetime) %}
+          {% if d is not none and (d | as_local).date() == target_day
+               and (f.temperature | float(-99)) >= (hot_day_high | float) %}
+            {% set ns.hot = true %}
+          {% endif %}
+        {% endfor %}
+        {{ ns.hot }}
+      quiet_now: >-
+        {% set t = now().strftime('%H:%M') %}
+        {% set a, b = quiet_start[:5], quiet_end[:5] %}
+        {{ quiet_enabled and ((a <= t < b) if a <= b else (t >= a or t < b)) }}
+      decision: >-
+        {% macro fit(t) %}{{ ([[((t / t_step + 0.5) | round(0, 'floor')) * t_step, t_max] | min, t_min] | max) | round(2) }}{% endmacro %}
+        {% set r = room_temp %}
+        {% set ct = cooling_target | float %}
+        {% set raised = fit(ct + (raise_by | float)) | float %}
+        {% set held_expensive = cooling_now and cur_target is not none
+             and (cur_target - raised) | abs < t_step / 2 and now_price is not none
+             and now_price > (expensive_above | float) - (price_band | float) %}
+        {% set expensive = is_expensive or held_expensive %}
+        {% set hyst_target = cur_target if cur_target in [ct, precool_target | float] else ct %}
+        {% if cs in ['unavailable', 'unknown'] %}
+          {% set d = ['none', none, 'device_unavailable'] %}
+        {% elif cs not in [cool_mode, 'off'] %}
+          {% set d = ['none', none, 'other_mode'] %}
+        {% elif not mode_ok %}
+          {% set d = ['none', none, 'unsupported_mode'] %}
+        {% elif (now().month | string) not in active_months %}
+          {% set d = ['off' if cooling_now else 'none', none, 'off_season'] %}
+        {% elif r is none %}
+          {% set d = ['none', none, 'no_temperature'] %}
+        {% elif r >= (always_cool_above | float) %}
+          {% set d = ['cool', ct, 'comfort_override'] %}
+        {% elif expensive and expensive_action == 'raise' %}
+          {% if cooling_now or r >= (comfort_max | float) + (raise_by | float) %}
+            {% set d = ['cool', ct + (raise_by | float), 'expensive_raise'] %}
+          {% else %}
+            {% set d = ['off', none, 'expensive_raise'] %}
+          {% endif %}
+        {% elif expensive %}
+          {% set d = ['off', none, 'expensive_off'] %}
+        {% elif hot_day and is_cheap and r > (precool_target | float) and not quiet_now %}
+          {% set d = ['cool', precool_target | float, 'precool'] %}
+        {% elif cooling_now and r > hyst_target %}
+          {% set d = ['cool', hyst_target, 'hysteresis'] %}
+        {% elif r >= (comfort_max | float) %}
+          {% set d = ['cool', ct, 'comfort'] %}
+        {% else %}
+          {% set d = ['off', none, 'idle'] %}
+        {% endif %}
+        {% set t = (fit(d[1]) | float) if d[1] is not none else none %}
+        {% set changes = (d[0] == 'cool' and (not cooling_now
+               or (cur_target is not none and (cur_target - t) | abs >= t_step / 2)))
+             or (d[0] == 'off' and cs != 'off') %}
+        {{ {'action': d[0], 'target': t, 'rule': d[2], 'changes': changes} }}
+      summary: >-
+        {% if decision.changes and decision.action == 'cool' %}Would: cool to {{ '%.1f' | format(decision.target) }} °C
+        {%- elif decision.changes %}Would: turn off
+        {%- else %}Would: no change{% endif %}
+      details: >-
+        {% set room = 'Room %.1f °C' | format(room_temp) if room_temp is not none else 'Room –' %}
+        {% if now_price is none %}{% set price = 'price – (no data)' %}
+        {% else %}
+          {% set level = 'expensive' if is_expensive else ('cheap' if is_cheap else 'normal') %}
+          {% set price = 'price %.2f %s (%s)' | format(now_price, unit, level) %}
+        {% endif %}
+        {{ room }} · {{ price }} · next cheap {{ next_cheap }}
+  - if:
+      - condition: template
+        value_template: "{{ test_mode }}"
+    then:
+      - action: persistent_notification.create
+        data:
+          notification_id: "{{ 'spot_price_' ~ this.entity_id }}"
+          title: Spot price cooling (test mode)
+          message: "{{ summary }}\nRule: {{ decision.rule }}\n{{ details }}"
+  - if:
+      - condition: template
+        value_template: "{{ not test_mode }}"
+    then:
+      - variables:
+          since_min: >-
+            {{ ((now() - states[climate_entity].last_changed).total_seconds() / 60)
+               if states[climate_entity] is not none else 9999 }}
+          blocked: >-
+            {{ (decision.action == 'cool' and not cooling_now
+                and decision.rule != 'comfort_override' and since_min < (min_off | float))
+               or (decision.action == 'off' and cooling_now and since_min < (min_on | float)) }}
+          apply: "{{ decision.changes and not blocked }}"
+          live_summary: >-
+            {% if decision.action == 'cool' %}Cooling to {{ '%.1f' | format(decision.target) }} °C
+            {%- else %}Turned off{% endif %}
+          error_text: >-
+            {% if decision.rule == 'device_unavailable' %}{{ climate_entity }} is unavailable.
+            {%- elif decision.rule == 'unsupported_mode' %}{{ climate_entity }} does not support HVAC mode {{ cool_mode }}.
+            {%- elif decision.rule == 'no_temperature' %}No room temperature available.
+            {%- elif fetch_prices and not has_prices %}No Nord Pool prices for today; running on temperature only.
+            {%- endif %}
+      - choose:
+          - conditions:
+              - condition: template
+                value_template: "{{ apply and decision.action == 'cool' }}"
+            sequence:
+              # Mode first, then target: many integrations ignore hvac_mode
+              # passed along with set_temperature.
+              - if:
+                  - condition: template
+                    value_template: "{{ not cooling_now }}"
+                then:
+                  - action: climate.set_hvac_mode
+                    target:
+                      entity_id: "{{ climate_entity }}"
+                    data:
+                      hvac_mode: "{{ cool_mode }}"
+              - action: climate.set_temperature
+                target:
+                  entity_id: "{{ climate_entity }}"
+                data:
+                  temperature: "{{ decision.target }}"
+          - conditions:
+              - condition: template
+                value_template: "{{ apply and decision.action == 'off' }}"
+            sequence:
+              - action: climate.turn_off
+                target:
+                  entity_id: "{{ climate_entity }}"
+      - if:
+          - condition: template
+            value_template: >-
+              {{ apply and (notify_on == 'every_change'
+                 or (notify_on == 'overrides' and decision.rule == 'comfort_override')) }}
+        then:
+          - action: persistent_notification.create
+            data:
+              notification_id: "{{ 'spot_price_' ~ this.entity_id }}"
+              title: Spot price cooling
+              message: "{{ live_summary }}\nRule: {{ decision.rule }}\n{{ details }}"
+          - if:
+              - condition: template
+                value_template: "{{ notify_service | length > 0 }}"
+            then:
+              - action: "{{ notify_service }}"
+                data:
+                  title: Spot price cooling
+                  message: "{{ live_summary }}\nRule: {{ decision.rule }}\n{{ details }}"
+      - if:
+          - condition: template
+            value_template: "{{ error_text | length > 0 and notify_on != 'nothing' }}"
+        then:
+          - action: persistent_notification.create
+            data:
+              notification_id: "{{ 'spot_price_error_' ~ this.entity_id }}"
+              title: Spot price cooling – problem
+              message: "{{ error_text }}"
+          # Blueprints cannot remember whether the phone was already told, so the
+          # phone only hears about a problem on the 08:00 run (once a day).
+          - if:
+              - condition: template
+                value_template: >-
+                  {{ notify_service | length > 0 and now().hour == 8 and now().minute == 0 }}
+            then:
+              - action: "{{ notify_service }}"
+                data:
+                  title: Spot price cooling – problem
+                  message: "{{ error_text }}"
+        else:
+          - action: persistent_notification.dismiss
+            data:
+              notification_id: "{{ 'spot_price_error_' ~ this.entity_id }}"

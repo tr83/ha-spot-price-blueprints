@@ -1,0 +1,333 @@
+{
+  "appliance_price_alert": {
+    "inputs": {
+      "alert_on_tomorrow_prices": {
+        "required": false,
+        "selector": "boolean"
+      },
+      "alert_time": {
+        "required": false,
+        "selector": "time"
+      },
+      "appliance_name": {
+        "required": true,
+        "selector": "text"
+      },
+      "area": {
+        "required": false,
+        "selector": "select"
+      },
+      "cycle_minutes": {
+        "required": false,
+        "selector": "number"
+      },
+      "finish_by": {
+        "required": false,
+        "selector": "time"
+      },
+      "finish_by_enabled": {
+        "required": false,
+        "selector": "boolean"
+      },
+      "margin": {
+        "required": false,
+        "selector": "number"
+      },
+      "min_saving_percent": {
+        "required": false,
+        "selector": "number"
+      },
+      "nordpool_entry": {
+        "required": true,
+        "selector": "config_entry"
+      },
+      "notify_service": {
+        "required": false,
+        "selector": "text"
+      },
+      "price_unit": {
+        "required": false,
+        "selector": "text"
+      },
+      "resolution": {
+        "required": false,
+        "selector": "select"
+      },
+      "search_ahead_hours": {
+        "required": false,
+        "selector": "number"
+      },
+      "start_window_from": {
+        "required": false,
+        "selector": "time"
+      },
+      "start_window_to": {
+        "required": false,
+        "selector": "time"
+      },
+      "vat_percent": {
+        "required": false,
+        "selector": "number"
+      }
+    },
+    "min_version": "2025.8.0"
+  },
+  "price_aware_cooling": {
+    "inputs": {
+      "active_months": {
+        "required": false,
+        "selector": "select"
+      },
+      "always_cheap_below": {
+        "required": false,
+        "selector": "number"
+      },
+      "always_cheap_enabled": {
+        "required": false,
+        "selector": "boolean"
+      },
+      "always_cool_above": {
+        "required": false,
+        "selector": "number"
+      },
+      "area": {
+        "required": false,
+        "selector": "select"
+      },
+      "cheap_hours": {
+        "required": false,
+        "selector": "number"
+      },
+      "climate_entity": {
+        "required": true,
+        "selector": "entity"
+      },
+      "comfort_max": {
+        "required": false,
+        "selector": "number"
+      },
+      "cooling_hvac_mode": {
+        "required": false,
+        "selector": "select"
+      },
+      "cooling_target": {
+        "required": false,
+        "selector": "number"
+      },
+      "expensive_above": {
+        "required": false,
+        "selector": "number"
+      },
+      "expensive_action": {
+        "required": false,
+        "selector": "select"
+      },
+      "hot_day_high": {
+        "required": false,
+        "selector": "number"
+      },
+      "margin": {
+        "required": false,
+        "selector": "number"
+      },
+      "min_off_minutes": {
+        "required": false,
+        "selector": "number"
+      },
+      "min_on_minutes": {
+        "required": false,
+        "selector": "number"
+      },
+      "nordpool_entry": {
+        "required": true,
+        "selector": "config_entry"
+      },
+      "notify_on": {
+        "required": false,
+        "selector": "select"
+      },
+      "notify_service": {
+        "required": false,
+        "selector": "text"
+      },
+      "precool_target": {
+        "required": false,
+        "selector": "number"
+      },
+      "price_band": {
+        "required": false,
+        "selector": "number"
+      },
+      "price_unit": {
+        "required": false,
+        "selector": "text"
+      },
+      "quiet_enabled": {
+        "required": false,
+        "selector": "boolean"
+      },
+      "quiet_end": {
+        "required": false,
+        "selector": "time"
+      },
+      "quiet_start": {
+        "required": false,
+        "selector": "time"
+      },
+      "raise_by": {
+        "required": false,
+        "selector": "number"
+      },
+      "resolution": {
+        "required": false,
+        "selector": "select"
+      },
+      "room_sensors": {
+        "required": false,
+        "selector": "entity"
+      },
+      "sensor_aggregation": {
+        "required": false,
+        "selector": "select"
+      },
+      "test_mode": {
+        "required": false,
+        "selector": "boolean"
+      },
+      "vat_percent": {
+        "required": false,
+        "selector": "number"
+      },
+      "weather_entity": {
+        "required": false,
+        "selector": "entity"
+      }
+    },
+    "min_version": "2025.8.0"
+  },
+  "price_aware_heating": {
+    "inputs": {
+      "active_months": {
+        "required": false,
+        "selector": "select"
+      },
+      "always_cheap_below": {
+        "required": false,
+        "selector": "number"
+      },
+      "always_cheap_enabled": {
+        "required": false,
+        "selector": "boolean"
+      },
+      "area": {
+        "required": false,
+        "selector": "select"
+      },
+      "cheap_hours": {
+        "required": false,
+        "selector": "number"
+      },
+      "climate_entity": {
+        "required": true,
+        "selector": "entity"
+      },
+      "comfort_target": {
+        "required": false,
+        "selector": "number"
+      },
+      "expensive_above": {
+        "required": false,
+        "selector": "number"
+      },
+      "expensive_action": {
+        "required": false,
+        "selector": "select"
+      },
+      "heating_hvac_mode": {
+        "required": false,
+        "selector": "select"
+      },
+      "lookahead_hours": {
+        "required": false,
+        "selector": "number"
+      },
+      "lower_by": {
+        "required": false,
+        "selector": "number"
+      },
+      "margin": {
+        "required": false,
+        "selector": "number"
+      },
+      "min_off_minutes": {
+        "required": false,
+        "selector": "number"
+      },
+      "min_on_minutes": {
+        "required": false,
+        "selector": "number"
+      },
+      "never_below": {
+        "required": false,
+        "selector": "number"
+      },
+      "nordpool_entry": {
+        "required": true,
+        "selector": "config_entry"
+      },
+      "notify_on": {
+        "required": false,
+        "selector": "select"
+      },
+      "notify_service": {
+        "required": false,
+        "selector": "text"
+      },
+      "preheat_target": {
+        "required": false,
+        "selector": "number"
+      },
+      "price_band": {
+        "required": false,
+        "selector": "number"
+      },
+      "price_unit": {
+        "required": false,
+        "selector": "text"
+      },
+      "quiet_enabled": {
+        "required": false,
+        "selector": "boolean"
+      },
+      "quiet_end": {
+        "required": false,
+        "selector": "time"
+      },
+      "quiet_start": {
+        "required": false,
+        "selector": "time"
+      },
+      "resolution": {
+        "required": false,
+        "selector": "select"
+      },
+      "room_sensors": {
+        "required": false,
+        "selector": "entity"
+      },
+      "sensor_aggregation": {
+        "required": false,
+        "selector": "select"
+      },
+      "test_mode": {
+        "required": false,
+        "selector": "boolean"
+      },
+      "vat_percent": {
+        "required": false,
+        "selector": "number"
+      }
+    },
+    "min_version": "2025.8.0"
+  }
+}
