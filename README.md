@@ -231,26 +231,9 @@ hovering around the limit don't make the unit flip back and forth.
 | Notify action (optional) | – | e.g. notify.mobile_app_my_phone |
 <!-- END inputs -->
 
-## Development
+## Contributing
 
-```bash
-uv sync
-uv run pytest          # runs the blueprints in a real Home Assistant test instance
-uv run python scripts/update_readme.py   # regenerate the input tables above
-HA_HOST=my-ha.local HA_TOKEN=... scripts/deploy.sh   # copy to HA over Samba
-```
-
-Releasing a new version:
-
-1. Add a `## [x.y.z] - date` entry at the top of `CHANGELOG.md`.
-2. Use the same version in `pyproject.toml` and in each blueprint's
-   description line (`Version x.y.z`); the tests check they match.
-3. `tests/test_compat.py` fails on changes that break existing automations
-   (removed or renamed setting, new setting without a default, changed
-   selector, higher minimum HA version). Those need a new major version: after
-   the changelog entry, `uv run python -m tests.compat` writes its snapshot.
-4. Merge to `main`, push, tag `vx.y.z` and create a GitHub release from the
-   changelog entry.
+Bug reports and improvements are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License
 

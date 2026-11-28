@@ -20,3 +20,10 @@ def test_readme_tables_up_to_date():
 
 def test_deploy_script_syntax():
     subprocess.run(["bash", "-n", str(REPO / "scripts" / "deploy.sh")], check=True)
+
+
+def test_readme_is_for_users_and_links_contributing():
+    readme = (REPO / "README.md").read_text()
+    assert "## Development" not in readme and "Releasing" not in readme
+    assert "(CONTRIBUTING.md)" in readme
+    assert (REPO / "CONTRIBUTING.md").is_file()
