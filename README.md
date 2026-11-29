@@ -17,6 +17,9 @@ tomorrow's as soon as Nord Pool publishes them (around 14:00 Finnish time /
 Nothing is hardcoded: you choose your own devices, sensors, price area, VAT,
 supplier margin and every threshold.
 
+**New here? Read the [setup and settings guide](docs/setup.md)**: a
+step-by-step setup and an explanation of every setting.
+
 ## Requirements
 
 - Home Assistant **2025.8 or newer** (tested on 2026.10 and 2026.11).
@@ -51,38 +54,20 @@ automation*, fill in the form, save.
 
 ## How to use
 
-### Start in test mode
+- **Start in test mode.** Cooling and heating start with test mode on. They
+  only post a notification every 15 minutes saying what they *would* do.
+  Turn test mode off once the decisions look right.
+- **One season at a time.** If the same heat pump has a cooling and a heating
+  automation, keep only the current season's one enabled.
+- **Manual control:** disable the automation. While it is enabled and in
+  season, it may switch on a device that is off.
 
-The climate blueprints start with **Test mode on**. They never touch your
-device; instead one notification per automation is updated every 15 minutes:
+The [setup guide](docs/setup.md#part-1--setup) has the full steps.
 
-```
-Would: cool to 22.0 °C
-Rule: precool
-Room 23.5 °C · price 2.51 snt/kWh (cheap) · next cheap 23:00
-```
-
-Watch it for a day or two. When the decisions look right, open the automation
-and turn **Test mode** off.
-
-### Cooling or heating – one per device
-
-Create the cooling and/or heating automation for your heat pump, but keep
-**only the one for the current season enabled**. Each blueprint leaves the
-device alone when it is running in the other mode. Outside its active months
-it switches its own mode off whenever it finds the device in it — to use the
-device manually off-season, disable the automation.
-
-### Changing settings
-
-Open the automation (*Settings → Automations*) and change any value in the
-blueprint form. Disable the automation to take manual control.
-
-### More than one alert time
-
-The appliance alert has one alert time (plus an optional alert at 14:30 when
-tomorrow's prices arrive). For a second time of day, create a second
-automation from the same blueprint.
+**Optional price chart:** a dashboard chart of today's and tomorrow's prices,
+with VAT and margin like the blueprints. See
+[`examples/price-chart/`](examples/price-chart/) and the
+[setup guide](docs/setup.md#part-6--optional-price-chart).
 
 ## Updating
 
@@ -94,46 +79,29 @@ versions, use *Watch → Custom → Releases* on this repository.
 
 ## How the climate decisions work
 
-Evaluated every 15 minutes, on start-up, and when a room sensor crosses a
-limit. The first matching rule wins:
+Every 15 minutes, and when a room sensor crosses a limit, the automation picks
+an action from the room temperature and the current price:
 
-| Rule | Cooling | Heating |
-|---|---|---|
-| `device_unavailable` / `other_mode` | device unavailable, or running in the other mode → leave it alone | same |
-| `unsupported_mode` | device does not offer the chosen HVAC mode → do nothing, report a problem | same |
-| `off_season` | outside active months → turn off if cooling | same for heating |
-| `no_temperature` | no room temperature → do nothing | same |
-| `comfort_override` / `never_below` | room ≥ *always cool above* → cool, whatever the price | room ≤ *never below* → heat, whatever the price |
-| `expensive_raise` / `expensive_lower` | expensive hour → cool only to target + X, and only start above *start cooling above* + X | expensive hour → heat to comfort − X (not below *never below*) |
-| `expensive_off` | expensive hour, "turn off" chosen → off | same (`never_below_hysteresis` keeps heating until *never below* + 1 °C) |
-| `precool` / `preheat` | hot day ahead + cheap hour → pre-cool | cheap hour + expensive hour within the look-ahead → pre-heat |
-| `hysteresis` | already cooling → keep cooling until the target is reached | – |
-| `comfort` | room ≥ *start cooling above* → cool to target | heat to comfort temperature |
-| `idle` | otherwise → off | – |
+- **Cheap** slots (the cheapest few hours of the known prices ahead) are used
+  to pre-cool before a hot day or pre-heat before an expensive peak.
+- In **expensive** slots it cools or heats less, or turns off.
+- The safety limits (*Always cool above*, *Never below*) apply whatever the
+  price.
 
-A slot is **cheap** when it is among the *cheapest hours* of the known prices
-ahead (or below *always cheap below*, if enabled). With less than twice that
-many hours of prices known, only the absolute limit counts. A slot is
-**expensive** above *expensive above*. Prices are compared as
-`Nord Pool price / 10 × (1 + VAT %) + margin`, in 1/100 currency per kWh.
-
-Commands are only sent when something actually changes (targets are rounded
-to the device's step and kept within its range), and minimum run/off times
-prevent short cycling (except for the comfort overrides). Once a target has
-been raised or lowered for an expensive hour, it stays that way until the
-price drops *Expensive hysteresis* below the limit, so 15-minute prices
-hovering around the limit don't make the unit flip back and forth.
+Commands are sent only when something changes, and minimum run/off times
+protect the compressor. The rule behind each decision is shown in the
+notification. The [setup guide](docs/setup.md#part-3--price-aware-cooling)
+lists every rule and setting.
 
 ## Troubleshooting
 
-- **"Using today's prices only."** – tomorrow's prices are not published yet
-  (before ~14:00 Finnish time) or Nord Pool could not be reached.
-- **Nothing happens** – open the automation's *Traces* to see each run, and
-  check *Settings → System → Logs* for `blueprint.spot_price`.
-- **"No Nord Pool prices for today"** – the Nord Pool integration is not set up
-  or not reachable. The climate blueprints keep working on temperature alone.
+Open the automation's *Traces* to see each run, and check *Settings → System →
+Logs* for `blueprint.spot_price`. Common messages are explained in the
+[setup guide](docs/setup.md#troubleshooting).
 
 ## All inputs
+
+What each setting does is explained in the [setup and settings guide](docs/setup.md).
 
 <!-- BEGIN inputs -->
 ### Spot price – appliance price alert

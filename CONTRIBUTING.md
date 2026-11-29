@@ -39,6 +39,8 @@ mocked. A full run takes about 15 seconds.
 | `tests/prices.py` | Builders for fake Nord Pool price days |
 | `scripts/update_readme.py` | Regenerates the settings tables in the README |
 | `scripts/deploy.sh` | Copies the blueprints to a Home Assistant over Samba |
+| `examples/price-chart/` | Optional dashboard price chart (sensor package + ApexCharts card), tested by `tests/test_price_chart_example.py` |
+| `docs/setup.md` | User setup and settings guide; update it when a setting or decision rule changes |
 
 ## Making a change
 

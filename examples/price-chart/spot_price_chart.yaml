@@ -1,0 +1,98 @@
+# Spot price chart: sensor package.
+#
+# Creates sensor.spot_price_with_vat: the current Nord Pool price with VAT and
+# margin, plus every price from today 00:00 until the end of tomorrow (once
+# published) as attributes, for the ApexCharts card in card.yaml.
+#
+# Setup: docs/setup.md, "Part 6 – Optional price chart".
+# Change only the values under "Your settings" (and the unit label below).
+
+template:
+  - triggers:
+      - trigger: time_pattern
+        minutes: "/15"
+        seconds: 45
+      - trigger: homeassistant
+        event: start
+    actions:
+      - variables:
+          # ── Your settings ─────────────────────────────────────────────
+          nord_pool_entry: YOUR_NORD_POOL_ENTRY_ID  # see docs/setup.md
+          area: ""          # e.g. SE3; empty = the integration's (first) area
+          vat: 25.5         # VAT %, as in the blueprints
+          margin: 0         # supplier margin, as in the blueprints
+          resolution: 15    # minutes per price: 15, 30 or 60
+          # ──────────────────────────────────────────────────────────────
+      # Nord Pool delivery days are CET days, so yesterday's delivery day is
+      # fetched too: in EET areas it holds local 00:00-01:00 of today.
+      - action: nordpool.get_price_indices_for_date
+        continue_on_error: true
+        data:
+          config_entry: "{{ nord_pool_entry }}"
+          date: "{{ (now().date() - timedelta(days=1)) | string }}"
+          resolution: "{{ resolution | int }}"
+        response_variable: p_yesterday
+      - action: nordpool.get_price_indices_for_date
+        continue_on_error: true
+        data:
+          config_entry: "{{ nord_pool_entry }}"
+          date: "{{ now().date() | string }}"
+          resolution: "{{ resolution | int }}"
+        response_variable: p_today
+      # Tomorrow's prices are published around 13:00 CET.
+      - if:
+          - condition: template
+            value_template: "{{ now().hour * 60 + now().minute >= 13 * 60 + 30 }}"
+        then:
+          - action: nordpool.get_price_indices_for_date
+            continue_on_error: true
+            data:
+              config_entry: "{{ nord_pool_entry }}"
+              date: "{{ (now().date() + timedelta(days=1)) | string }}"
+              resolution: "{{ resolution | int }}"
+            response_variable: p_tomorrow
+      - variables:
+          slots: >-
+            {% set day_start = as_timestamp(today_at('00:00')) %}
+            {% set ns = namespace(out=[]) %}
+            {% for r in [p_yesterday if p_yesterday is defined else {},
+                         p_today if p_today is defined else {},
+                         p_tomorrow if p_tomorrow is defined else {}] %}
+              {% set r = r if r is mapping else {} %}
+              {% set rows = (r[area] if area in r else (r.values() | list | first))
+                            if r | count > 0 else [] %}
+              {% for row in rows or [] %}
+                {% if as_timestamp(row.end) > day_start %}
+                  {% set p = (row.price | float) / 10 * (1 + (vat | float) / 100)
+                             + (margin | float) %}
+                  {% set ns.out = ns.out + [{'start': row.start, 'end': row.end,
+                                             'price': p | round(2)}] %}
+                {% endif %}
+              {% endfor %}
+            {% endfor %}
+            {{ ns.out | sort(attribute='start') | list }}
+    sensor:
+      - name: Spot price with VAT
+        unique_id: spot_price_with_vat
+        unit_of_measurement: snt/kWh  # your unit label, e.g. öre/kWh
+        state_class: measurement
+        icon: mdi:cash
+        state: >-
+          {% set n = as_timestamp(now()) %}
+          {% set ns = namespace(p=none) %}
+          {% for s in slots %}
+            {% if as_timestamp(s.start) <= n < as_timestamp(s.end) %}{% set ns.p = s.price %}{% endif %}
+          {% endfor %}
+          {{ ns.p if ns.p is not none else this.state }}
+        attributes:
+          prices: "{{ slots | map(attribute='price') | list }}"
+          starts: "{{ slots | map(attribute='start') | list }}"
+
+# The price list is large and changes every day; the Nord Pool integration
+# keeps its own price history. Home Assistant allows only one `recorder:` key
+# across configuration.yaml and all packages: if you already have one, move
+# this exclusion there and delete this block.
+recorder:
+  exclude:
+    entities:
+      - sensor.spot_price_with_vat

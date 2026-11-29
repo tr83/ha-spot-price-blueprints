@@ -1,0 +1,65 @@
+# Spot price chart: dashboard card.
+#
+# Needs the ApexCharts card (HACS: "apexcharts-card") and the sensor from
+# spot_price_chart.yaml. Paste into a Manual card.
+# Setup: docs/setup.md, "Part 6 – Optional price chart".
+#
+# The colour limits (8 and 15) and the dashed line (15) are only visual.
+# Set 15 to your blueprints' "Expensive above" so the chart matches them.
+type: custom:apexcharts-card
+header:
+  show: true
+  title: Today & tomorrow
+  show_states: true
+  colorize_states: true
+graph_span: 48h
+span:
+  start: day
+now:
+  show: true
+  label: Now
+experimental:
+  color_threshold: true
+yaxis:
+  - min: 0
+    decimals: 0
+    apex_config:
+      title:
+        text: snt/kWh
+apex_config:
+  chart:
+    height: 260
+  legend:
+    show: false
+  plotOptions:
+    bar:
+      columnWidth: 95%
+  annotations:
+    yaxis:
+      - y: 15
+        borderColor: "#c62828"
+        strokeDashArray: 4
+        label:
+          text: expensive
+          style:
+            color: "#c62828"
+series:
+  - entity: sensor.spot_price_with_vat
+    name: Price
+    type: column
+    float_precision: 2
+    show:
+      in_header: before_now
+    color_threshold:
+      - value: 0
+        color: "#2e7d32"   # cheap
+      - value: 8
+        color: "#f9a825"   # normal
+      - value: 15
+        color: "#c62828"   # expensive
+    data_generator: |
+      const a = entity.attributes;
+      return (a.starts || []).map((s, i) => [new Date(s).getTime(), a.prices[i]]);
+grid_options:
+  columns: full
+  rows: auto
